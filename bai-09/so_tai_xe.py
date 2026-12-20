@@ -1,5 +1,10 @@
 """Sổ tài xế Xanh SM: đăng ký, đổi trạng thái, tra cứu, đếm tài xế sẵn sàng. Lưu bằng HashTable của nhóm."""
 
+import re
+
+_CODE_RE = re.compile(r"^TX\d{4,5}$")
+
+
 class HashTable:
     """Có sẵn. Bảng băm chaining tự mở rộng (Session 13, Lesson 02, 03). Không sửa lớp này."""
 
@@ -62,28 +67,60 @@ def normalize(code):
 
 def is_valid_code(code):
     """Mã hợp lệ (đã chuẩn hóa): "TX" rồi 4 hoặc 5 chữ số."""
-    raise NotImplementedError
+    norm_code = normalize(code)
+    return _CODE_RE.fullmatch(norm_code) is not None
 
 
 class DriverRegistry:
     def __init__(self):
-        self._table = HashTable()   # mã tài xế -> thông tin tài xế; được thêm thuộc tính
+        self._table = HashTable()   # mã tài xế -> [tên, trạng thái] (sửa tại chỗ, không cần put lại)
+        self._available = 0         # bộ đếm O(1) số tài xế đang "Sẵn sàng"
 
     def register(self, code, name):
         """Đăng ký tài xế mới với trạng thái "Nghỉ"; trả dòng thông báo."""
-        raise NotImplementedError
+        norm_code = normalize(code)
+        if not is_valid_code(norm_code):
+            return f"Mã không hợp lệ: {norm_code}"
+
+        # O(1) trung bình: kiểm tra trùng trước khi chèn để giữ nguyên tên cũ
+        if self._table.get(norm_code) is not None:
+            return f"Mã đã tồn tại: {norm_code}"
+
+        self._table.put(norm_code, [name, "Nghỉ"])
+        return f"Đã đăng ký {norm_code}: {name}"
 
     def set_status(self, code, status):
         """Đổi trạng thái; cập nhật bộ đếm tài xế sẵn sàng; trả dòng thông báo."""
-        raise NotImplementedError
+        if status not in STATUSES:
+            return f"Trạng thái không hợp lệ: {status}"
+
+        norm_code = normalize(code)
+        record = self._table.get(norm_code)
+        if record is None:
+            return f"Không có tài xế {norm_code}"
+
+        old_status = record[1]
+        if old_status != status:
+            # Cập nhật bộ đếm O(1) chỉ khi trạng thái thực sự đổi
+            if old_status == "Sẵn sàng":
+                self._available -= 1
+            if status == "Sẵn sàng":
+                self._available += 1
+            record[1] = status
+
+        return f"{norm_code}: {status}"
 
     def lookup(self, code):
         """Dòng thông tin tài xế "mã | tên | trạng thái", hoặc báo không có."""
-        raise NotImplementedError
+        norm_code = normalize(code)
+        record = self._table.get(norm_code)
+        if record is None:
+            return f"Không có tài xế {norm_code}"
+        return f"{norm_code} | {record[0]} | {record[1]}"
 
     def count_available(self):
         """Số tài xế đang "Sẵn sàng", O(1)."""
-        raise NotImplementedError
+        return self._available
 
 
 if __name__ == "__main__":
